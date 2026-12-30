@@ -2,13 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { Users, Wifi, Trash2, HelpCircle, ArrowRight, UserPlus, RotateCcw, SkipForward, ArrowLeft, CheckCircle, Sparkles, Gavel, Settings2, Share, XCircle, ChevronDown, ChevronUp, Send, X } from 'lucide-react';
 import { GameState, Difficulty, Player, RoomData } from './types';
 import { CATEGORIES } from './constants';
-import { getRandomWord, assignRoles } from './utils/gameLogic';
+import { getRandomWord, assignRoles, recordImposters, getNextStartingPlayer } from './utils/gameLogic';
 import { Button } from './components/ui/Button';
 import { CategoryGrid } from './components/CategoryGrid';
 import { HowToPlay } from './components/HowToPlay';
 import { createRoom, joinRoom, subscribeToRoom, updateRoomState, hasCredentials, getSupabase, submitCustomWord, submitFeatureRequest } from './services/supabase';
 
 const APP_VERSION = "v.9";
+const STARTING_PLAYER_KEY = 'imposter_starting_player';
 
 // --- Background Component ---
 const Background = () => (
@@ -307,7 +308,11 @@ export default function App() {
   const [currentWord, setCurrentWord] = useState<string>('');
   const [currentCategoryName, setCurrentCategoryName] = useState<string>('');
   const [currentPlayerIndex, setCurrentPlayerIndex] = useState<number>(0); // Used for Pass 'n Play Reveal
-  const [startingPlayerIndex, setStartingPlayerIndex] = useState<number>(0); // Used for Discussion Start
+  // Used for Discussion Start. null = nobody started yet, so the first starter is random.
+  const [startingPlayerIndex, setStartingPlayerIndex] = useState<number | null>(() => {
+    const saved = parseInt(localStorage.getItem(STARTING_PLAYER_KEY) ?? '', 10);
+    return saved >= 0 ? saved : null;
+  });
   const [isRevealing, setIsRevealing] = useState<boolean>(false);
   const [localCustomWords, setLocalCustomWords] = useState<string[]>([]); // For local pot mode
   const [customWordInput, setCustomWordInput] = useState<string>('');
@@ -545,8 +550,6 @@ export default function App() {
     setCurrentWord(word);
     setCurrentCategoryName(categoryName);
     setCurrentPlayerIndex(0);
-    // Rotate starting player locally
-    setStartingPlayerIndex((prev) => (prev + 1) % players.length);
     setTimeLeft(timerDuration);
     setGameState(GameState.PASS_N_PLAY);
   };
@@ -583,7 +586,6 @@ export default function App() {
           setCurrentWord(chosenWord);
           setCurrentCategoryName(categoryName);
           setCurrentPlayerIndex(0);
-          setStartingPlayerIndex((prev) => (prev + 1) % players.length);
           setTimeLeft(timerDuration);
           setGameState(GameState.PASS_N_PLAY);
       }
@@ -733,6 +735,12 @@ export default function App() {
       setCurrentPlayerIndex(currentPlayerIndex + 1);
       setIsRevealing(false);
     } else {
+      // Everybody accepted the word, so the round counts from here. Before this
+      // point, "Skip this word" deals again without moving anything forward.
+      const nextStarter = getNextStartingPlayer(startingPlayerIndex, players.length);
+      setStartingPlayerIndex(nextStarter);
+      localStorage.setItem(STARTING_PLAYER_KEY, nextStarter.toString());
+      setPlayers(recordImposters(players));
       setGameState(GameState.PLAYING);
     }
   };
@@ -1500,7 +1508,7 @@ export default function App() {
             {/* Starting Player Badge */}
             <div className="bg-indigo-600/80 px-6 py-3 rounded-full border border-white/20 animate-float">
                  <p className="text-xs uppercase tracking-widest text-indigo-200">Starting Player</p>
-                 <p className="text-xl font-bold text-white">{players[startingPlayerIndex].name}</p>
+                 <p className="text-xl font-bold text-white">{players[startingPlayerIndex ?? 0].name}</p>
             </div>
 
             <Button variant="danger" fullWidth onClick={() => setGameState(GameState.REVEAL)}>

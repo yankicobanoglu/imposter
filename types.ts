@@ -25,6 +25,7 @@ export interface Player {
   isImposter: boolean;
   score: number;
   hasViewedRole?: boolean;
+  roundsSinceImposter?: number; // Local play: makes the imposter role go around more evenly
 }
 
 export interface Category {
