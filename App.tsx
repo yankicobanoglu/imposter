@@ -10,6 +10,9 @@ import { createRoom, joinRoom, subscribeToRoom, updateRoomState, hasCredentials,
 
 const APP_VERSION = "v.9";
 const STARTING_PLAYER_KEY = 'imposter_starting_player';
+const USED_WORDS_KEY = 'imposter_used_words';
+// Must stay larger than the word list, or old words can come back too early.
+const MAX_SAVED_USED_WORDS = 3000;
 
 // --- Background Component ---
 const Background = () => (
@@ -316,7 +319,21 @@ export default function App() {
   const [isRevealing, setIsRevealing] = useState<boolean>(false);
   const [localCustomWords, setLocalCustomWords] = useState<string[]>([]); // For local pot mode
   const [customWordInput, setCustomWordInput] = useState<string>('');
-  const [usedWords, setUsedWords] = useState<string[]>([]); // Track used words locally
+  // Track used words locally. Saved on the phone, so a refresh does not bring words back.
+  const [usedWords, setUsedWords] = useState<string[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(USED_WORDS_KEY) ?? '[]');
+      return Array.isArray(saved) ? saved.filter(w => typeof w === 'string') : [];
+    } catch (e) {
+      console.error("Failed to load used words", e);
+      return [];
+    }
+  });
+
+  // Save used words to localStorage
+  useEffect(() => {
+    localStorage.setItem(USED_WORDS_KEY, JSON.stringify(usedWords));
+  }, [usedWords]);
   
   // Hint System
   const [hintText, setHintText] = useState<string | null>(null);
@@ -545,7 +562,7 @@ export default function App() {
     const { word, categoryName } = getRandomWord(selectedCategories, selectedDifficulties, usedWords);
     
     // Track used word
-    setUsedWords(prev => [...prev, word]);
+    setUsedWords(prev => [...prev, word].slice(-MAX_SAVED_USED_WORDS));
 
     setCurrentWord(word);
     setCurrentCategoryName(categoryName);
